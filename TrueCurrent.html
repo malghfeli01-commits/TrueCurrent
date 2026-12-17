@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="TrueCurrent reads what Reddit and X say about a stock, rates the mood and scores how much of it is hype.">
+<title>TrueCurrent</title>
+<meta name="claude:search" content="A demo of TrueCurrent, a stock sentiment site that reads what Reddit and X say about a ticker, rates the mood and scores how much of it is hype. A centred search hero, a grid of trending stock cards with mood and hype ratings, a dataset mood summary, and a page per stock with a price chart. Deep green theme set in Libre Franklin, with mono prices and a green hype meter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · shape: kept · genre: modern-minimal · theme: brand · redesign: polish · copy: verbatim
+ * paper: oklch(28% 0.05 165) · accent: oklch(72% 0.19 150) · display: Libre Franklin · body: Libre Franklin · hero: kept · nav: kept · footer: kept · signature: the 0 to 10 hype ruler on every card and stock page
+ * axes: green/franklin/green · posture: kept · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R2 V3 · weakest: R, the client asked for cursor, parallax, glass and animated background; each is held to low opacity and switched off under reduced motion */
+/* Hallmark · waive 39b · the .lg mood buttons in the dataset summary are legend cells holding a percentage and a post count · each mood cell filters the trending stocks, so it is sized as a tile, not a button */
+/* Hallmark · waive 72 · the measured text sits inside closed details.qa answers in the FAQ · the closed FAQ answers are hidden until opened, so nothing crowds a visible edge */
+/* Hallmark · dismissed 41 · .card and .panel inherit the paper ink #f0fdf4 from body, checked at 13:1 on the glass surface */
+/* Hallmark · answered F24 · the suggestion list floats over the moving price-line background, so it keeps both its hairline edge and its lift */
+:root{color-scheme:dark;
+--bg:#0f2e24;--card:#13362a;--raised:#183f31;--hover:#163b2e;
+--slate:#334155;--line:rgb(51 65 85/.7);--line2:#334155;
+--ink:#f0fdf4;--ink2:#bcd3c5;--mute:#93ae9f;
+--accent:#22c55e;--accent-ink:#4ade80;
+--pos:#4ade80;--neg:#f87171;--neu:#94a3b8;
+--ease:cubic-bezier(.22,1,.36,1);
+--sans:"Libre Franklin",ui-sans-serif,system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;--head:"Libre Franklin",ui-sans-serif,system-ui,sans-serif;
+--glass:rgb(19 54 42/.55);--glass-hi:rgb(240 253 244/.07);--blur:blur(14px) saturate(1.35);
+--accent-edge:rgb(34 197 94/.6);--raised-hover:#1d4a3a;--on-accent:#0f2e24;--field-edge:#668a79;--shadow-float:rgb(0 0 0/.35);--sheen:rgb(255 255 255/.06);--accent-select:rgb(34 197 94/.3);--shadow-press:rgb(0 0 0/.12);--sheen-soft:rgb(255 255 255/.05);--slate-hi:#475569;--compare:#94a3b8;--shadow-soft:rgb(4 20 14/.25);--glass-strong:rgb(22 62 48/.8);--glass-solid:rgb(20 58 45/.94);--glass-bar:rgb(15 46 36/.62);--accent-line:rgb(34 197 94/.35);--sheen-hi:rgb(255 255 255/.08);--shadow-lift:rgb(4 20 14/.4);--cursor-ring:rgb(240 253 244/.4);--accent-wash:rgb(34 197 94/.08);--ink-wash:rgb(240 253 244/.03);--glass-hover:rgb(27 70 54/.7);--accent-line-strong:rgb(34 197 94/.45);--field:rgb(15 46 36/.7);}
+*{box-sizing:border-box;min-width:0}
+html{scrollbar-color:var(--slate) var(--bg);overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip;caret-color:var(--accent)}
+::selection{background:var(--accent-select);color:var(--ink)}
+a{color:inherit;text-decoration:none}button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 24px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.up{color:var(--pos)}.down{color:var(--neg)}
+[hidden]{display:none!important}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>document.documentElement.classList.add("js")</script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.3.31/dist/lenis.min.js" defer></script>
+</head>
+<body>
+<div class="loader" id="loader" aria-hidden="true"><div class="lmark"><div class="row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path pathLength="1" d="m3 17 6-6 4 4 8-8"/><path pathLength="1" d="M15 7h6v6"/></svg><span>True<b>Current</b></span></div><div class="lbar"><i></i></div></div></div>
+<div class="bgfx" id="bgfx" aria-hidden="true"><div class="bgl"></div><div class="bgl"></div><div class="bgl"></div></div>
+<div class="progress" aria-hidden="true"><i></i></div>
+<div class="cur" id="cur" aria-hidden="true"><i class="cur-ring"></i><i class="cur-dot"></i></div>
+
+<style>
+header{border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;background:var(--bg)}
+.hright{display:flex;align-items:center;gap:16px}
+.hsearch{width:36px;height:36px;display:inline-grid;place-items:center;border-radius:8px;border:1px solid var(--line2);background:var(--raised);color:var(--ink2);cursor:pointer;transition:opacity .2s var(--ease),transform .2s var(--ease),visibility 0s .2s,background .15s var(--ease),color .15s var(--ease)}
+.js .hsearch:not(.on){opacity:0;visibility:hidden;transform:translateY(-4px)}
+.hsearch.on{transition-delay:0s}
+.hsearch:hover{background:var(--raised-hover);color:var(--ink)}
+header .wrap{height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.logo{display:flex;align-items:center;gap:8px;font:500 17px/1 var(--sans);letter-spacing:-.01em;color:var(--ink2)}
+.logo b{font-weight:600;color:var(--ink)}
+.logo svg{width:22px;height:22px;color:var(--accent)}
+.pill{font-size:13px;color:var(--mute)}
+</style>
+<header><div class="wrap">
+  <a class="logo" href="#" aria-label="TrueCurrent home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="m3 17 6-6 4 4 8-8"/><path pathLength="1" d="M15 7h6v6"/></svg><span>True<b>Current</b></span></a>
+  <div class="hright"><span class="pill">Reddit + X sentiment</span><button class="hsearch" id="hsearch" type="button" aria-label="Search stocks" tabindex="-1" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div>
+</div></header>
+
+<main id="home">
+<style>
+.hero{text-align:center;padding:104px 0 72px}
+h1{font:500 clamp(38px,6vw,64px)/1.05 var(--head);letter-spacing:-.035em;margin:0 auto 24px;max-width:760px;text-wrap:balance}
+h1 em{font-style:normal}
+.sub{font-size:18px;line-height:1.6;color:var(--ink2);max-width:540px;margin:0 auto 40px;text-wrap:pretty}
+form.search{position:relative;display:flex;gap:8px;padding:8px;background:var(--card);border:1px solid var(--line2);border-radius:16px;max-width:720px;margin:0 auto;transition:border-color .15s var(--ease)}
+form.search:focus-within{border-color:var(--accent-edge)}
+.search label{flex:1;display:flex;align-items:center;gap:12px;padding-left:12px;color:var(--mute)}
+.search input{flex:1;height:48px;border:0;background:none;outline:none;font-size:17px;color:var(--ink)}
+.search input::placeholder{color:var(--mute)}
+.btn{height:48px;padding:0 24px;border-radius:8px;border:0;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:15px;cursor:pointer;box-shadow:inset 0 -1px 0 var(--shadow-press);transition:background .15s var(--ease),transform .15s var(--ease)}
+.btn:hover{background:var(--accent-ink)}.btn:active{transform:scale(.98)}
+.shint{margin:12px 0 0;font-size:13px;color:var(--mute)}
+.kbd{flex:none;font:12px/1 var(--mono);color:var(--mute);border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;padding:4px 8px;margin-right:4px;transition:opacity .15s var(--ease)}
+form.search:focus-within .kbd{opacity:0}
+@media (pointer:coarse){.kbd{display:none}}
+.try{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin-top:16px;font-size:13px;color:var(--mute)}
+.chip{font:500 13px/1 var(--sans);font-variant-numeric:tabular-nums;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink2);transition:color .15s var(--ease),border-color .15s var(--ease),background .15s var(--ease)}
+.chip:hover{color:var(--ink);border-color:var(--line2);background:var(--raised)}
+.note{font-size:13px;color:var(--ink2);margin:12px 0 0;min-height:20px}
+.sugg{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:20;margin:0;padding:8px;list-style:none;background:var(--card);border:1px solid var(--line2);border-radius:14px;box-shadow:0 16px 40px var(--shadow-float);text-align:left;animation:pop .16s var(--ease)}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}}
+.sugg li{display:flex;align-items:center;gap:12px;height:48px;padding:0 12px;border-radius:6px;cursor:pointer}
+.sugg li[aria-selected=true]{background:var(--raised)}
+.sugg .tk{font-size:14px;width:72px;flex:none}
+.sugg .nm{flex:1;margin:0;font-size:14px;color:var(--ink2)}
+.sugg .px{font-size:13px}.sugg .px small{display:inline;margin-left:8px}
+.sugg mark{background:none;color:var(--accent-ink)}
+.sugg .empty{color:var(--mute);font-size:14px;cursor:default}
+</style>
+<div class="wrap">
+<section class="hero">
+  <h1 class="split">Know the mood before you <em>buy, hold or sell</em></h1>
+  <p class="sub seq" style="--k:0">Search a stock. The AI reads what Reddit and X are saying right now, rates the mood, and scores how much of it is hype.</p>
+  <form class="search seq" style="--k:1" id="search" role="search">
+    <label><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" name="q" autocomplete="off" placeholder="Search a ticker or company" aria-label="Search for a stock" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg"><kbd class="kbd" aria-hidden="true">/</kbd></label>
+    <button class="btn" type="submit" data-magnetic>Analyze</button>
+    <ul class="sugg" data-lenis-prevent id="sugg" role="listbox" aria-label="Matching stocks" hidden></ul>
+  </form>
+  <p class="shint seq" style="--k:2">Type a ticker or company name to see matches as you go</p>
+  <div class="try seq" style="--k:3">Try <span id="chips" style="display:contents"></span></div>
+  <p class="note" id="snote" aria-live="polite"></p>
+</section>
+</div>
+
+<style>
+.sec-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+h2{font:500 24px/1.25 var(--head);letter-spacing:-.02em;margin:0 0 8px}
+.sec-head p{margin:0;color:var(--ink2);font-size:14px;max-width:520px}
+.ghost{height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line2);background:var(--raised);color:var(--ink);display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;cursor:pointer;box-shadow:inset 0 1px 0 var(--sheen-soft);transition:background .15s var(--ease),border-color .15s var(--ease),transform .15s var(--ease)}
+.ghost svg{color:var(--ink2)}
+.ghost:hover{background:var(--raised-hover);border-color:var(--slate-hi)}.ghost:active{transform:scale(.98)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{position:relative;color:var(--ink);display:flex;flex-direction:column;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;transition:border-color .15s var(--ease),background .15s var(--ease)}
+.card:hover{border-color:var(--line2);background:var(--hover)}
+body.ready .card,body.ready .hero{animation:none}
+.cover{position:absolute;inset:0;border-radius:inherit;z-index:1}
+.cover:focus-visible{border-radius:12px}
+.post.none{color:var(--mute)}
+.tags .right{display:flex;align-items:center;gap:8px;position:relative;z-index:2}
+.star{width:32px;height:32px;margin:-8px -8px -8px 0;display:inline-grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mute);cursor:pointer;transition:color .15s var(--ease),background .15s var(--ease),transform .15s var(--ease)}
+.star:hover{color:var(--ink);background:var(--raised)}.star:active{transform:scale(.9)}
+.star[aria-pressed=true]{color:var(--accent)}.star[aria-pressed=true] svg,.ghost[aria-pressed=true] svg{fill:currentColor}
+.ghost[aria-pressed=true] svg{color:var(--accent)}
+.wl{margin-bottom:48px}#watch,#trend-sec{scroll-margin-top:88px}
+.filter{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2);margin:-4px 0 16px}
+.linkbtn{border:0;background:none;padding:4px 8px;border-radius:6px;color:var(--accent-ink);font-size:13px;font-weight:500;cursor:pointer}.linkbtn:hover{background:var(--raised)}
+main.enter{animation:rise .28s var(--ease) both}
+.top{display:flex;justify-content:space-between;gap:12px}.top>div:first-child{flex:1;min-width:0}
+.tk{font:500 16px/1.3 var(--mono);color:var(--ink);letter-spacing:.01em}
+.nm{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.px{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:15px;line-height:1.3;white-space:nowrap}
+.px small{display:block;font-size:12px;margin-top:2px}
+.post{font-size:15px;line-height:1.5;color:var(--ink2);margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:45px;transition:color .15s var(--ease)}
+.card:hover .post{color:var(--ink)}
+.tags{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.mood{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:500;line-height:16px;color:var(--ink2)}
+.mood i{width:6px;height:6px;border-radius:3px;background:var(--neu)}
+.mood.p i{background:var(--pos)}.mood.n i{background:var(--neg)}.mood.u i{background:var(--neu)}
+.hype{display:inline-flex;align-items:center;gap:8px;font-size:12px;line-height:16px;color:var(--mute)}
+.ticks{display:flex;align-items:flex-end;gap:2px;height:12px}
+.ticks b{width:2px;height:8px;border-radius:1px;background:var(--slate)}
+.ticks b:nth-child(5n){height:12px}
+.ticks b.on{background:var(--accent)}
+@media(max-width:860px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.hero{padding:56px 0 48px}form.search{flex-wrap:wrap}.search label{flex-basis:100%}.btn{flex:1}}
+</style>
+<div class="wrap">
+<section class="wl" id="watch" aria-labelledby="watch-h" hidden>
+  <div class="sec-head" data-reveal><div><h2 id="watch-h" class="split">Your watchlist</h2><p>Stocks you starred. Saved in this browser</p></div></div>
+  <div class="grid" id="wgrid"></div>
+</section>
+</div>
+
+<div class="wrap">
+<section id="trend-sec" aria-labelledby="trend-h">
+  <div class="sec-head" data-reveal>
+    <div><h2 id="trend-h" class="split">Trending now</h2><p>Stocks named in your labelled Reddit posts. Run a live scan for what is being hyped right now.</p></div>
+    <button class="ghost" type="button" id="scan" data-magnetic><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>Scan live now</button>
+  </div>
+  <p class="note scan-note" id="scannote" aria-live="polite"></p>
+  <ul class="scanres" id="scanres" hidden></ul>
+  <div class="filter" id="filter" hidden><span id="ftext"></span><button class="linkbtn" id="fclear" type="button">Show all</button></div>
+  <div class="grid" id="trend"></div>
+</section>
+</div>
+
+<style>
+.dataset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:40px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 32px;margin:32px 0 64px}
+.dataset .lbl{font-weight:400;letter-spacing:0;font-size:13px;color:var(--mute);margin:0 0 8px}
+.dataset .big{font:500 40px/1 var(--head);letter-spacing:-.03em;margin:0}
+.bar{display:flex;height:12px;border-radius:4px;overflow:hidden;gap:4px;margin-bottom:20px}
+.bar div{border-radius:2px}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 -12px}
+.lg{display:block;text-align:left;padding:12px;border:1px solid transparent;border-radius:10px;background:none;cursor:pointer;transition:background .15s var(--ease),border-color .15s var(--ease)}
+.lg:hover{background:var(--raised)}
+.lg[aria-pressed=true]{background:var(--raised);border-color:var(--line2)}
+.hint{margin:12px 0 0;font-size:12px;color:var(--mute)}
+.legend .num{font-variant-numeric:tabular-nums;font-size:24px;font-weight:400;display:block;margin:8px 0 2px;letter-spacing:-.01em}
+.legend small{color:var(--mute);font-size:13px}
+@media(max-width:640px){.dataset{grid-template-columns:1fr;gap:20px;padding:24px}}
+</style>
+<div class="wrap">
+<section class="dataset" aria-labelledby="mood-h" data-reveal>
+  <div><h2 class="lbl" id="mood-h">Your Reddit dataset</h2><p class="big">183 posts</p></div>
+  <div id="moodbar"></div>
+</section>
+</div>
+
+<div class="wrap">
+<section class="faq" id="faq" aria-labelledby="faq-h">
+  <div class="sec-head" data-reveal><div><h2 id="faq-h" class="split">Questions</h2><p>How TrueCurrent reads the mood, and what this demo can and can’t do</p></div></div>
+  <div class="faq-list" data-reveal>
+    <details class="qa"><summary>What does TrueCurrent do?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div class="qa-a"><p>It reads what people on Reddit and X are saying about a stock, rates the overall mood as positive, negative or neutral, and scores how much of the talk is hype.</p></div></details>
+    <details class="qa"><summary>What does the hype score mean?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div class="qa-a"><p>It’s a score from 0 to 10 for how much of the talk around a stock is hype. Each post is scored on urgency (30%), herd mentality (25%), fear of missing gains (30%) and excitement (15%), and the posts are averaged. It describes the talk, not the stock itself.</p></div></details>
+    <details class="qa"><summary>Where do the trending stocks come from?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div class="qa-a"><p>The cards are the stocks named in your labelled Reddit dataset of 183 posts. Select Scan live now to search Reddit and X for what’s being hyped right now.</p></div></details>
+    <details class="qa"><summary>How does the live search work?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div class="qa-a"><p>When you open a stock, Claude searches the web for recent Reddit and X posts about it, rates each one and links to the posts it used. It runs on your own Claude account and asks you to allow it the first time. X posts don’t always show up in search, so some reads lean on Reddit.</p></div></details>
+    <details class="qa"><summary>Are the prices live?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div class="qa-a"><p>No. The charts and price figures are sample data for this demo.</p></div></details>
+    <details class="qa"><summary>Where are my watchlist and price alerts saved?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div class="qa-a"><p>In this browser only. They stay when you come back on the same device but don’t follow you to another one. Price alerts show on the chart and don’t send notifications.</p></div></details>
+    <details class="qa"><summary>Is this financial advice?<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><div class="qa-a"><p>No. TrueCurrent reports what people are saying online. It is not financial advice.</p></div></details>
+  </div>
+</section>
+</div>
+</main>
+
+<main id="stock" hidden>
+<style>
+.back{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2);margin:40px 0 24px;transition:color .15s var(--ease)}
+.back:hover{color:var(--ink)}
+.s-head{display:flex;justify-content:space-between;align-items:end;gap:24px;flex-wrap:wrap;margin-bottom:24px;padding-bottom:24px;border-bottom:1px solid var(--line)}
+.s-head .t{font:13px var(--mono);color:var(--mute);margin:0 0 8px}
+.s-head h1{font-size:clamp(30px,4vw,44px);margin:0;text-align:left;max-width:none}
+.s-px{text-align:right}
+.ghost.sm{height:36px;padding:0 12px;font-size:13px}
+.s-px .ghost.sm{margin-bottom:12px}
+.s-px .num{font-variant-numeric:tabular-nums;font-size:36px;font-weight:400;display:block;line-height:1.1;letter-spacing:-.02em}
+.s-px small{font-size:14px;font-variant-numeric:tabular-nums}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+.chart-top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.chart-top h2{font:500 15px/1.4 var(--sans);letter-spacing:0;margin:0 0 2px}
+.hover{font:12px var(--mono);color:var(--ink2);min-height:20px}
+.ctrls{display:flex;gap:8px;flex-wrap:wrap}
+.seg{display:flex;gap:4px;padding:4px;border:1px solid var(--line);background:var(--bg);border-radius:10px}
+.seg button{height:28px;padding:0 12px;border:0;border-radius:6px;background:none;font-size:13px;color:var(--mute);cursor:pointer;transition:background .15s var(--ease),color .15s var(--ease)}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--ink);font-weight:500;box-shadow:inset 0 1px 0 var(--sheen),0 0 0 1px var(--line)}
+#chart{display:block;width:100%;height:320px;touch-action:pan-y;cursor:crosshair}
+#chart text{font:11px var(--mono);fill:var(--mute)}
+.sample{font-size:12px;color:var(--mute);margin:12px 0 0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.navrow{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:32px 0 24px}
+.navrow .back{margin:0}
+.steps{display:flex;gap:4px}
+.step{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:8px;font:13px var(--mono);color:var(--ink2);transition:background .15s var(--ease),color .15s var(--ease)}
+.step:hover{background:var(--raised);color:var(--ink)}
+.strip{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 16px;min-height:64px}
+.sl{display:flex;align-items:center;gap:24px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.sl .grp{display:inline-flex;align-items:center;gap:12px}
+.sl .mood{font-size:14px;color:var(--ink)}.sl .hype{font-size:13px;color:var(--ink2)}
+.sl .ticks{height:14px}.sl .ticks b{height:10px}.sl .ticks b:nth-child(5n){height:14px}
+.sr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+.sr .ghost svg,.aset svg{color:var(--ink2)}
+.aset{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.aset b{font-family:var(--mono);font-weight:500;color:var(--ink)}
+.aform{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.money{position:relative;display:inline-block}
+.money span{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--mute);font:13px var(--mono)}
+.money input{width:120px;height:36px;padding:0 12px 0 24px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);font:14px var(--mono);color:var(--ink);outline:none;transition:border-color .15s var(--ease)}
+.money input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn.sm{height:36px;padding:0 16px;font-size:13px}
+.aerr{flex-basis:100%;margin:0;color:var(--neg);font-size:12px}.aerr:empty{display:none}
+.demo{flex-basis:100%;margin:0;font-size:12px;color:var(--mute)}
+.cmp select{appearance:none;-webkit-appearance:none;width:176px;text-overflow:ellipsis;height:36px;padding:0 32px 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2393ae9f' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;color:var(--ink2);font:13px var(--sans);cursor:pointer;transition:border-color .15s var(--ease),color .15s var(--ease)}
+.cmp select:hover{color:var(--ink);border-color:var(--line2)}
+.cmp select.on{color:var(--ink);border-color:var(--compare)}
+.seg button:disabled{opacity:.4;cursor:not-allowed}.seg button:disabled:hover{color:var(--mute)}
+.lgd{display:inline-flex;align-items:center;gap:8px;margin-right:12px}.lgd i,.tip i.sw{display:inline-block;width:10px;height:2px;border-radius:1px}
+.tip i.sw{margin-right:8px;vertical-align:middle}
+#chart text.al{fill:var(--on-accent);font-weight:500}
+@media(max-width:560px){.strip{align-items:flex-start;flex-direction:column}.step span{display:none}.step{width:40px;height:40px;justify-content:center;padding:0}.cmp{flex-basis:100%}.cmp select{width:100%}}
+.chartwrap{position:relative}
+.tip{position:absolute;top:8px;left:0;min-width:176px;padding:12px;background:var(--raised);border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 32px var(--shadow-float);font-size:12px;pointer-events:none;opacity:0;transition:opacity .12s var(--ease);z-index:5}
+.tip.on{opacity:1}
+.tip b{display:block;font-weight:500;font-size:13px;margin-bottom:8px}
+.tip dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}
+.tip dt{color:var(--mute)}.tip dd{margin:0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0 48px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.stats p{margin:0;font-size:13px;color:var(--mute)}
+.stats .num{font-size:20px;margin-top:8px;font-variant-numeric:tabular-nums;display:block}
+.blk{margin-bottom:40px}.blk h2{margin-bottom:16px}
+.ai{display:flex;gap:16px;align-items:flex-start}
+.ai svg{flex:none;color:var(--mute);margin-top:2px}
+.ai p{margin:0 0 4px;font-weight:500}.ai span{color:var(--ink2);font-size:14px;max-width:620px;display:block}
+.posts{list-style:none;margin:0;padding:0}
+.posts li+li{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.posts a{font-size:16px;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:4px;transition:text-decoration-color .15s var(--ease)}.posts a:hover{text-decoration-color:var(--accent)}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:12px;font-size:13px;color:var(--mute)}
+@media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.s-px{text-align:left}.ghost.sm{display:flex}}
+@media(max-width:560px){.pill{display:none}.hsearch{width:40px;height:40px}.chip{padding:12px}.seg button{height:36px;padding:0 16px}.star{width:40px;height:40px;margin:-12px -12px -12px 0}.back{padding:8px 0;margin:24px 0 16px}.sugg .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sugg .px small{display:none}.legend{grid-template-columns:1fr;margin:0}.lg{display:flex;align-items:baseline;gap:12px}.lg .num{margin:0 0 0 auto!important;font-size:18px!important}#chart{height:260px}.tip{min-width:160px}}
+</style>
+<div class="wrap">
+  <nav class="navrow" aria-label="Stock navigation"><a class="back" href="#"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>All stocks</a>
+  <div class="steps"><a class="step" id="s-prev" href="#" title="Previous stock (left arrow key)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span></span></a><a class="step" id="s-next" href="#" title="Next stock (right arrow key)"><span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a></div></nav>
+  <div class="s-head">
+    <div><p class="t" id="s-tk"></p><h1 id="s-nm"></h1></div>
+    <div class="s-px"><button class="ghost sm" id="s-star" type="button" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg><span>Add to watchlist</span></button><span class="num" id="s-px"></span><small id="s-ch"></small></div>
+  </div>
+  <div class="strip" id="strip"><div class="sl" id="s-mood"></div><div class="sr" id="s-alert"></div></div>
+  <div class="panel chart-panel">
+    <div class="chart-top">
+      <div><h2>Price history</h2><div class="hover" id="hover"></div></div>
+      <div class="ctrls"><label class="cmp"><span class="sr-only">Compare with another stock</span><select id="cmp"></select></label><div class="seg" role="group" aria-label="Chart style" id="style"><button type="button" data-s="line" aria-pressed="true">Line</button><button type="button" data-s="candle" aria-pressed="false">Candles</button></div><div class="seg" role="group" aria-label="Time range" id="range"></div></div>
+    </div>
+    <div class="chartwrap"><svg id="chart" role="img" aria-label="Price history chart"></svg><div class="tip" id="tip" aria-hidden="true"></div></div>
+    <p class="sample" id="sample">Sample prices for this demo</p>
+  </div>
+  <div class="stats" id="stats" data-reveal></div>
+  <section class="blk" data-reveal aria-labelledby="ai-h"><div class="blk-head"><h2 id="ai-h">AI read on Reddit and X</h2><button class="ghost sm" type="button" id="ai-again" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>Search again</button></div><div class="panel ai" id="ai" aria-live="polite"></div></section>
+  <section class="blk posts-blk" data-reveal><h2>From your labelled Reddit posts</h2><div class="panel"><ul class="posts" id="posts"></ul></div></section>
+</div>
+</main>
+
+<style>
+/* ---------- Motion and glass layer ---------- */
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+html.lenis,html.lenis body{height:auto}.lenis.lenis-smooth{scroll-behavior:auto!important}.lenis.lenis-stopped{overflow:clip}
+html{-webkit-tap-highlight-color:transparent}
+main,footer{position:relative;z-index:1}
+.glass,.card,.panel,.dataset,.strip,.stats div,.qa,form.search,.sugg,.tip,.fab,.cpanel{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border-color:var(--glass-hi);box-shadow:inset 0 1px 0 var(--sheen),0 8px 24px var(--shadow-soft)}
+.sugg,.tip{background:var(--glass-strong)}
+form.search{border-color:var(--field-edge)}
+.cform input,.cform textarea,.money input{border-color:var(--field-edge)}.cpanel{background:var(--glass-solid)}
+
+/* Animated, parallax price-line background */
+.bgfx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.bgl{position:absolute;left:0;top:-20vh;width:200%;height:150vh;will-change:transform}
+.bgl svg{display:block;width:100%;height:100%;animation:drift var(--dur) linear infinite}
+.bgl:nth-child(1){--dur:140s;transform:translate3d(0,calc(var(--sy,0) * -0.04px),0)}
+.bgl:nth-child(2){--dur:95s;transform:translate3d(0,calc(var(--sy,0) * -0.10px),0)}
+.bgl:nth-child(3){--dur:60s;transform:translate3d(0,calc(var(--sy,0) * -0.18px),0)}
+@keyframes drift{to{transform:translateX(-50%)}}
+.bgfx::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 0%,transparent 40%,var(--bg) 100%)}
+
+/* Scroll progress bar */
+.progress{position:fixed;top:0;left:0;right:0;height:2px;z-index:45;pointer-events:none;view-transition-name:progress}
+.progress i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(var(--p,0))}
+
+/* Animated nav bar */
+header{view-transition-name:hdr;transition:transform .4s var(--ease),background .3s var(--ease),border-color .3s var(--ease)}
+header:not(.scrolled){border-bottom-color:transparent}
+header.scrolled{background:var(--glass-bar);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+header.tuck{transform:translateY(-100%)}
+.logo svg path{stroke-dasharray:1}
+.js .logo svg path{stroke-dashoffset:1}
+body.go .logo svg path{animation:draw .9s var(--ease) forwards}
+body.go .logo svg path+path{animation-delay:.35s}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+/* Loading screen */
+.loader{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--bg);transition:opacity .5s var(--ease),visibility 0s .5s;animation:lhide 0s 2.6s forwards}
+.loader.done{opacity:0;visibility:hidden}
+@keyframes lhide{to{opacity:0;visibility:hidden}}
+.lmark{display:flex;flex-direction:column;align-items:center;gap:20px}
+.lmark .row{display:flex;align-items:center;gap:12px;font:500 22px/1 var(--sans);letter-spacing:-.01em;color:var(--ink2)}
+.lmark .row b{font-weight:600;color:var(--ink)}
+.lmark svg{width:32px;height:32px;color:var(--accent)}
+.lmark svg path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .8s var(--ease) .1s forwards}
+.lmark svg path+path{animation-delay:.45s}
+.lbar{width:160px;height:2px;border-radius:1px;background:var(--slate);overflow:hidden}
+.lbar i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;animation:lfill .9s var(--ease) forwards;transform:scaleX(0)}
+@keyframes lfill{to{transform:scaleX(1)}}
+
+/* Text reveal */
+.split .w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.1em;margin-bottom:-.1em}
+.split .w>span{display:inline-block}
+.js .split .w>span{transform:translateY(110%)}
+body.go .hero .split .w>span,.in .split .w>span{animation:wup .9s var(--ease) both;animation-delay:calc(var(--i) * 45ms + var(--d0,0ms))}
+body.go .hero .split{--d0:80ms}
+@keyframes wup{from{transform:translateY(110%)}to{transform:none}}
+.js .hero .seq{opacity:0}
+body.go .hero .seq{animation:rise .7s var(--ease) both;animation-delay:calc(.45s + var(--k) * 90ms)}
+
+/* Scroll animations */
+.js [data-reveal]{opacity:0;transform:translateY(20px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.js [data-reveal].in{opacity:1;transform:none}
+.js .grid:not(.settled) .card{opacity:0}
+.grid.in:not(.settled) .card{animation:rise .6s var(--ease) both;animation-delay:calc(var(--i,0) * 55ms)}
+
+/* Hover effects */
+.card{transition:border-color .2s var(--ease),background .2s var(--ease),transform .3s var(--ease),box-shadow .3s var(--ease)}
+.card:hover{transform:translateY(-3px);border-color:var(--accent-line);box-shadow:inset 0 1px 0 var(--sheen-hi),0 16px 36px var(--shadow-lift)}
+.card .tk{transition:color .2s var(--ease)}.card:hover .tk{color:var(--accent-ink)}
+.chip{transition:color .15s var(--ease),border-color .15s var(--ease),background .15s var(--ease),transform .2s var(--ease)}
+.chip:hover{transform:translateY(-2px)}
+.back svg,.step svg{transition:transform .2s var(--ease)}.back:hover svg{transform:translateX(-3px)}#s-prev:hover svg{transform:translateX(-3px)}#s-next:hover svg{transform:translateX(3px)}
+.posts a,.qa summary{transition:color .15s var(--ease)}
+@media (hover:none){.card:active{transform:scale(.985)}.chip:active,.lg:active,.step:active{transform:scale(.96)}}
+
+/* Magnetic buttons */
+[data-magnetic]{transform:translate(var(--mx,0px),var(--my,0px)) scale(var(--ms,1));transition:transform .4s var(--ease),background .15s var(--ease),border-color .15s var(--ease),box-shadow .2s var(--ease)}
+[data-magnetic]:active{--ms:.96}
+.btn[data-magnetic]:active,.ghost[data-magnetic]:active{transform:translate(var(--mx,0px),var(--my,0px)) scale(.96)}
+
+/* Custom cursor */
+.cur{position:fixed;left:0;top:0;z-index:95;pointer-events:none;display:none;view-transition-name:cur}
+html.has-cur .cur{display:block}
+html.has-cur,html.has-cur a,html.has-cur button,html.has-cur summary,html.has-cur .lg,html.has-cur label,html.has-cur select{cursor:none}
+.cur i{position:absolute;left:0;top:0;border-radius:50%}
+.cur-dot{width:8px;height:8px;margin:-4px 0 0 -4px;background:var(--accent);transition:opacity .2s}
+.cur-ring{width:32px;height:32px;margin:-16px 0 0 -16px;border:1.5px solid var(--cursor-ring);transition:border-color .2s var(--ease),background .2s var(--ease),opacity .2s}
+.cur.hot .cur-ring{border-color:var(--accent);background:var(--accent-wash)}
+.cur.off i{opacity:0}
+
+/* FAQ accordion */
+.faq{margin:0 0 72px}
+.faq-list{display:grid;gap:8px}
+.qa{border:1px solid var(--glass-hi);border-radius:12px;overflow:hidden}
+.qa summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;font-size:16px;font-weight:500;cursor:pointer;transition:background .15s var(--ease)}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary:hover{background:var(--ink-wash)}
+.qa summary svg{flex:none;color:var(--mute);transition:transform .35s var(--ease),color .2s}
+.qa[open] summary svg{transform:rotate(45deg);color:var(--accent)}
+.qa-a{overflow:hidden}
+.qa-a p{margin:0;padding:0 20px 20px;color:var(--ink2);font-size:15px;max-width:680px}
+
+/* Floating contact button and panel */
+.fabwrap{position:fixed;right:24px;bottom:24px;z-index:50;view-transition-name:fab}
+.fab{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 20px 0 16px;border-radius:24px;border:1px solid var(--glass-hi);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer}
+.fab svg{color:var(--accent)}
+.fab:hover{background:var(--glass-hover)}
+.fab[aria-expanded=true]{border-color:var(--accent-line-strong)}
+.cpanel{position:absolute;right:0;bottom:60px;width:340px;padding:20px;border:1px solid var(--line2);border-radius:16px;opacity:0;visibility:hidden;transform:translateY(8px) scale(.98);transform-origin:100% 100%;transition:opacity .25s var(--ease),transform .3s var(--ease),visibility 0s .3s}
+.cpanel.open{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.cp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.cp-head h2{font-size:18px;margin:0}
+.x{width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mute);cursor:pointer}.x:hover{background:var(--raised);color:var(--ink)}
+.cform{display:grid;gap:12px}
+.cform label{display:grid;gap:8px;font-size:13px;color:var(--ink2)}
+.cform input,.cform textarea{width:100%;border:1px solid var(--line2);border-radius:8px;background:var(--field);padding:8px 12px;font-size:15px;color:var(--ink);outline:none;resize:vertical;transition:border-color .15s var(--ease)}
+.cform input{height:40px}.cform textarea{min-height:96px}
+.cform input:focus-visible,.cform textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.cform [aria-invalid=true]{border-color:var(--neg)}
+.cerr{margin:0;color:var(--neg);font-size:12px}.cerr:empty{display:none}
+.cform .btn{width:100%;height:44px}
+.cnote{margin:0;font-size:12px;color:var(--mute)}
+.cdone p{margin:0 0 12px;color:var(--ink2)}
+@media(max-width:560px){
+  .fabwrap{right:16px;bottom:16px}
+  .fab{width:52px;height:52px;padding:0;justify-content:center;border-radius:26px}.fab span{display:none}
+  .cpanel{position:fixed;left:0;right:0;bottom:0;width:auto;border-radius:20px 20px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .45s var(--ease),opacity .2s,visibility 0s .45s}
+  .cpanel.open{transform:none}
+  .cpanel::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:var(--slate);margin:-8px auto 16px}
+  .qa summary{padding:16px}.qa-a p{padding:0 16px 16px}
+}
+
+/* Page transitions */
+::view-transition-old(root){animation:vt-out .2s var(--ease) both}
+::view-transition-new(root){animation:vt-in .4s var(--ease) both}
+@keyframes vt-out{to{opacity:0;transform:translateY(-6px)}}
+@keyframes vt-in{from{opacity:0;transform:translateY(12px)}}
+
+@media (prefers-reduced-motion:reduce){
+  .js .split .w>span,.js .hero .seq,.js [data-reveal],.js .grid .card,.js .logo svg path{opacity:1!important;transform:none!important;stroke-dashoffset:0!important}
+  .loader,.cur{display:none!important}
+  header.tuck{transform:none}
+}
+</style>
+<style>
+/* Live AI read */
+.blk-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}.blk-head h2{margin:0}
+.spin svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.ai b.num{font-weight:400;color:var(--mute);margin-left:4px}
+.live{display:grid;gap:12px}
+.lgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.lcard,.lsec{background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--glass-hi);border-radius:16px;padding:20px 24px;box-shadow:inset 0 1px 0 var(--sheen),0 8px 24px var(--shadow-soft)}
+.lcard .k{margin:0 0 8px;font-size:13px;color:var(--mute)}
+.lcard .v{margin:0 0 8px;font:500 32px/1.1 var(--head);letter-spacing:-.02em}
+.lcard .v small{font-size:16px;color:var(--mute);margin-left:4px}
+.lcard .s,.lsec .s{margin:0;font-size:13px;color:var(--ink2)}
+.hrow{display:flex;align-items:center;gap:12px}
+.ticks.big{height:20px;gap:4px}.ticks.big b{width:4px;height:14px;border-radius:2px}.ticks.big b:nth-child(5n){height:20px}
+.hl{font-size:13px;font-weight:500;color:var(--ink)}
+.lsec h3{margin:0 0 4px;font:500 16px/1.4 var(--head)}
+.drv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 32px;margin:16px 0 0}
+.drv dt{display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px}.drv dt span{color:var(--mute);font-size:13px}
+.drv dd{margin:0;display:flex;align-items:center;gap:12px}
+.dbar{flex:1;height:4px;border-radius:2px;background:var(--slate);overflow:hidden}
+.dbar i{display:block;height:100%;width:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(calc(var(--w) / 100%));transition:transform .8s var(--ease)}
+.drv dd b{font-weight:400;font-size:13px;color:var(--ink2);min-width:48px;text-align:right}
+.sum{margin:12px 0 0;color:var(--ink2);max-width:72ch}
+.lposts{list-style:none;margin:12px 0 0;padding:0}
+.lposts li+li{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.lposts p{margin:0;font-size:16px}
+.src{display:inline-flex;align-items:center;gap:4px;color:var(--accent-ink);font-size:13px;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:4px;transition:text-decoration-color .15s var(--ease)}
+.src:hover{text-decoration-color:var(--accent)}
+.stamp{margin:0;font-size:12px;color:var(--mute)}
+.lsrc{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+/* Live-only stock pages (tickers outside the demo list) */
+#stock.lonly .s-px,#stock.lonly #strip,#stock.lonly .chart-panel,#stock.lonly #stats,#stock.lonly .posts-blk,#stock.lonly .steps{display:none!important}
+/* Scan results */
+.scanres{list-style:none;margin:0 0 8px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.scanres li{display:flex;flex-direction:column;gap:8px;padding:16px 20px;border-radius:12px;background:var(--glass);border:1px solid var(--glass-hi)}
+.sc-main{display:grid;gap:4px}.sc-main .tk{font:500 16px var(--mono)}.sc-main .nm{font-size:13px;color:var(--mute)}.sc-main .why{font-size:14px;color:var(--ink2)}
+.sc-main:hover .tk{color:var(--accent-ink)}
+#scan[aria-busy=true]{opacity:.7;cursor:progress}
+@media(max-width:760px){.lgrid,.drv,.scanres{grid-template-columns:1fr}.lcard,.lsec{padding:16px 20px}}
+</style>
+<div class="fabwrap">
+  <div class="cpanel" id="cpanel" role="dialog" aria-labelledby="cp-h">
+    <div class="cp-head"><h2 id="cp-h">Contact TrueCurrent</h2><button class="x" type="button" id="cp-x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+    <form class="cform" id="cform" novalidate>
+      <label>Name<input id="cf-n" name="name" autocomplete="name"></label>
+      <label>Email<input id="cf-e" name="email" type="email" autocomplete="email" aria-describedby="cf-err"></label>
+      <label>Message<textarea id="cf-m" name="message" data-lenis-prevent aria-describedby="cf-err"></textarea></label>
+      <p class="cerr" id="cf-err" aria-live="polite"></p>
+      <button class="btn" type="submit">Send message</button>
+      <p class="cnote">Demo only. Messages aren’t sent yet</p>
+    </form>
+    <div class="cdone" id="cdone" hidden><p id="cdone-t"></p><button class="ghost" type="button" id="cf-again">Write another</button></div>
+  </div>
+  <button class="fab" type="button" id="fab" data-magnetic aria-expanded="false" aria-controls="cpanel"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Contact</span></button>
+</div>
+<footer style="text-align:center;font-size:13px;color:var(--mute);padding:24px 24px 48px;border-top:1px solid var(--line);margin-top:16px">TrueCurrent reports what people are saying online. It is not financial advice.</footer>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const M = { p: "Positive", n: "Negative", u: "Neutral" };
+const S = [
+  { t: "USO", n: "United States Oil Fund, LP", x: "NYSEArca", p: 127.39, c: -1.68, m: "n", h: 3, post: "$USO - Oil Futures: Will it invert? Will the SPR deplete?", url: "https://www.reddit.com/r/wallstreetbets/comments/1vuzcw6/uso_oil_futures_will_it_invert_will_the_spr/", meta: "DD · 138 upvotes · 2026-08-22", prev: 129.57, hi: 171.82, lo: 66.83, last: ["Volume", "1.86M"], ai: ["Nothing recent on Reddit or X", "Only older Reddit discussion turned up, and no clearly relevant posts from the last few days. Rather than guess, the read stops here."] },
+  { t: "MRNA", n: "Moderna, Inc.", p: 218.63, c: -3.76, m: "p", h: 1, post: "$500k overnight $MRNA" },
+  { t: "BORR", n: "Borr Drilling Limited", p: 4.38, c: 2.58, m: "p", h: 1, post: "$BORR -ing Money" },
+  { t: "SPCX", n: "Space Exploration Technologies Corp.", p: 149.25, c: 1.57, m: "p", h: 0, post: "$1,000,000 - Full Porting $SPCX and $MSTR" },
+  { t: "RIOT", n: "Riot Platforms, Inc.", p: 16.28, c: 0.68, m: "u", h: 0, post: "Anthropic Strikes $9 Billion Cloud Deal With Riot ($RIOT) Platforms" },
+  { t: "RDDT", n: "Reddit, Inc.", p: 96.06, c: 2.07, m: "p", h: 0, post: "$RDDT my short quick bull case - real world example." },
+  { t: "GOOGL", n: "Alphabet Inc.", p: 262.57, c: -1.51, m: "n", h: 0, post: "I think $GOOGL up soon" },
+  { t: "MSTR", n: "Strategy Inc", p: 56.76, c: -3.88, m: "n", h: 0, post: "Why I Expect $MSTR at $40ish in 8-12 Weeks" },
+  { t: "NOW", n: "ServiceNow, Inc.", p: 77.27, c: -0.92, m: "p", h: 0, post: "All in $NOW a few weeks ago." },
+  { t: "KLAR", n: "Klarna Group plc", p: 14.70, c: -0.34, m: "p", h: 0, post: "$KLAR stock gonna rocket after earnings" },
+  { t: "TEAM", n: "Atlassian Corporation", p: 123.56, c: -0.45, m: "p", h: 0, post: "43K gains in $TEAM" },
+];
+const GME = { t: "GME", n: "GameStop Corp.", x: "NYSE", p: 20.85, c: 1.02, prev: 20.64, hi: 28.30, lo: 17.79, last: ["Sector", "Consumer Cyclical"] };
+const ALL = [GME, ...S];
+const bySym = (t) => ALL.find((s) => s.t === t);
+const money = (v) => "$" + v.toFixed(2);
+const pct = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "%";
+const hype = (h) => `<span class="hype" aria-label="Hype ${h} of 10"><span class="ticks">${Array.from({ length: 10 }, (_, i) => `<b class="${i < h ? "on" : ""}"></b>`).join("")}</span>Hype ${h}/10</span>`;
+const mood = (m) => `<span class="mood ${m}"><i></i>${M[m]}</span>`;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const smooth = reduce ? "auto" : "smooth";
+const STAR = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>`;
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+let lenis = null;
+function scrollToY(y, sm) { y = Math.max(0, y); if (lenis) lenis.scrollTo(y, { immediate: !sm, force: true }); else scrollTo({ top: y, behavior: sm ? smooth : "instant" }); }
+
+/* Watchlist, kept in this browser */
+let watch = [];
+try { watch = (JSON.parse(localStorage.getItem("tc-watch") || "[]") || []).filter((t) => bySym(t)); } catch (e) { watch = []; }
+const saveWatch = () => { try { localStorage.setItem("tc-watch", JSON.stringify(watch)); } catch (e) {} };
+const watched = (t) => watch.includes(t);
+function toggleWatch(t) { watch = watched(t) ? watch.filter((x) => x !== t) : [t, ...watch]; saveWatch(); renderHome(); syncStar(); }
+
+function card(s, i = 0) {
+  const w = watched(s.t), lbl = `${w ? "Remove" : "Add"} $${esc(s.t)} ${w ? "from" : "to"} watchlist`;
+  return `<div class="card" style="--i:${Math.min(i, 8)}">
+  <a class="cover" href="#${s.t.toLowerCase()}" aria-label="$${esc(s.t)}, ${esc(s.n)}"></a>
+  <div class="top"><div><div class="tk">$${esc(s.t)}</div><div class="nm">${esc(s.n)}</div></div>
+  <div class="px">${money(s.p)}<small class="${s.c >= 0 ? "up" : "down"}">${pct(s.c)} today</small></div></div>
+  <p class="post${s.post ? "" : " none"}">${s.post ? esc(s.post) : `No labelled posts mention $${esc(s.t)} yet`}</p>
+  <div class="tags">${s.m ? mood(s.m) : `<span class="mood">No mood yet</span>`}<span class="right">${s.m ? hype(s.h) : ""}<button class="star" type="button" data-star="${s.t}" aria-pressed="${w}" aria-label="${lbl}" title="${lbl}">${STAR}</button></span></div></div>`;
+}
+
+let filt = null;
+function renderHome() {
+  const ws = watch.map(bySym);
+  $("watch").hidden = !ws.length;
+  $("wgrid").innerHTML = ws.map(card).join("");
+  const list = filt ? S.filter((s) => s.m === filt) : S;
+  $("trend").innerHTML = list.map(card).join("");
+  $("filter").hidden = !filt;
+  if (filt) $("ftext").textContent = `Showing ${list.length} ${M[filt].toLowerCase()} ${list.length === 1 ? "stock" : "stocks"}`;
+  document.querySelectorAll(".lg").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === filt)));
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-star]"); if (!b) return;
+  e.preventDefault();
+  const grid = b.closest(".grid"), gid = grid && grid.id, t = b.dataset.star;
+  toggleWatch(t);
+  const again = document.querySelector(`#${gid} [data-star="${t}"]`) || document.querySelector(`[data-star="${t}"]`);
+  if (again) again.focus({ preventScroll: true });
+});
+
+$("chips").innerHTML = ["GME", "MRNA", "RDDT", "MSTR", "GOOGL", "USO"].map((t) => `<a class="chip" href="#${t.toLowerCase()}">$${t}</a>`).join("");
+
+/* Mood summary doubles as a filter */
+const MOOD = [["Positive", 91, "var(--pos)", "p"], ["Negative", 40, "var(--neg)", "n"], ["Neutral", 52, "var(--neu)", "u"]];
+$("moodbar").innerHTML = `<div class="bar">${MOOD.map(([, n, c]) => `<div style="flex:${n};background:${c}"></div>`).join("")}</div>
+  <div class="legend">${MOOD.map(([l, n, , k]) => `<button type="button" class="lg" data-m="${k}" aria-pressed="false">${mood(k)}<span class="num">${(n / 183 * 100).toFixed(1)}%</span><small>${n} posts</small></button>`).join("")}</div>
+  <p class="hint">Select a mood to filter the stocks above</p>`;
+$("moodbar").addEventListener("click", (e) => {
+  const b = e.target.closest(".lg"); if (!b) return;
+  filt = filt === b.dataset.m ? null : b.dataset.m;
+  renderHome();
+  if (filt) scrollToY($("trend-sec").getBoundingClientRect().top + scrollY - 88, true);
+});
+$("fclear").addEventListener("click", () => { filt = null; renderHome(); });
+renderHome();
+
+/* Search with live suggestions */
+const q = $("q"), sg = $("sugg");
+let opts = [], act = -1;
+const hl = (text, term) => { const i = text.toLowerCase().indexOf(term); return i < 0 ? esc(text) : esc(text.slice(0, i)) + `<mark>${esc(text.slice(i, i + term.length))}</mark>` + esc(text.slice(i + term.length)); };
+function setAct(i) {
+  act = i;
+  sg.querySelectorAll("[data-i]").forEach((li) => li.setAttribute("aria-selected", String(+li.dataset.i === i)));
+  if (i >= 0) q.setAttribute("aria-activedescendant", "opt-" + i); else q.removeAttribute("aria-activedescendant");
+}
+function closeS() { sg.hidden = true; sg.innerHTML = ""; opts = []; act = -1; q.setAttribute("aria-expanded", "false"); q.removeAttribute("aria-activedescendant"); }
+function suggest() {
+  const term = q.value.trim().replace(/^\$/, "").toLowerCase();
+  if (!term) return closeS();
+  opts = ALL.map((s) => {
+    const t = s.t.toLowerCase(), n = s.n.toLowerCase();
+    return [t === term ? 0 : t.startsWith(term) ? 1 : n.startsWith(term) ? 2 : n.includes(term) ? 3 : t.includes(term) ? 4 : 9, s];
+  }).filter((x) => x[0] < 9).sort((a, b) => a[0] - b[0]).slice(0, 5).map((x) => x[1]);
+  if (TICK_RE.test(term) && !opts.some((o) => o.t.toLowerCase() === term)) opts.push({ t: term.toUpperCase(), liveOpt: true });
+  sg.innerHTML = opts.length
+    ? opts.map((s, i) => s.liveOpt
+      ? `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="false"><span class="tk">$${esc(s.t)}</span><span class="nm">Search Reddit and X live</span></li>`
+      : `<li role="option" id="opt-${i}" data-i="${i}" aria-selected="false"><span class="tk">$${hl(s.t, term)}</span><span class="nm">${hl(s.n, term)}</span><span class="px">${money(s.p)}<small class="${s.c >= 0 ? "up" : "down"}">${pct(s.c)}</small></span></li>`).join("")
+    : `<li class="empty" role="option" aria-disabled="true">No stock in this demo matches “${esc(q.value.trim())}”</li>`;
+  sg.hidden = false; q.setAttribute("aria-expanded", "true");
+  setAct(opts.length ? 0 : -1);
+}
+function go(s) { closeS(); q.value = ""; $("snote").textContent = ""; q.blur(); location.hash = s.t.toLowerCase(); }
+q.addEventListener("input", suggest);
+q.addEventListener("focus", () => { if (q.value.trim()) suggest(); });
+q.addEventListener("blur", closeS);
+q.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeS(); return; }
+  if (sg.hidden || !opts.length) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); setAct((act + 1) % opts.length); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); setAct((act - 1 + opts.length) % opts.length); }
+  else if (e.key === "Enter" && act >= 0) { e.preventDefault(); go(opts[act]); }
+});
+sg.addEventListener("pointerdown", (e) => e.preventDefault());
+sg.addEventListener("click", (e) => { const li = e.target.closest("[data-i]"); if (li) go(opts[+li.dataset.i]); });
+sg.addEventListener("pointermove", (e) => { const li = e.target.closest("[data-i]"); if (li && +li.dataset.i !== act) setAct(+li.dataset.i); });
+
+$("search").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const raw = q.value.trim(), term = raw.replace(/^\$/, "").toLowerCase();
+  if (!term) return;
+  const hit = ALL.find((s) => s.t.toLowerCase() === term) || ALL.find((s) => s.n.toLowerCase().includes(term));
+  if (hit) go(hit);
+  else if (TICK_RE.test(term)) go({ t: term.toUpperCase() });
+  else { closeS(); $("snote").textContent = `Enter a ticker symbol like TSLA to search Reddit and X live`; }
+});
+
+/* Header search button, shown once the hero search scrolls away */
+const hs = $("hsearch");
+let wantSearch = false;
+new IntersectionObserver(([en]) => {
+  const on = !en.isIntersecting;
+  hs.classList.toggle("on", on); hs.tabIndex = on ? 0 : -1; hs.setAttribute("aria-hidden", String(!on));
+}, { rootMargin: "-64px 0px 0px 0px" }).observe($("search"));
+function toSearch(behavior) { const r = $("search").getBoundingClientRect(); scrollToY(r.top + scrollY - innerHeight / 2 + r.height / 2, behavior === "smooth"); q.focus({ preventScroll: true }); }
+hs.addEventListener("click", () => {
+  if ($("home").hidden) { wantSearch = true; location.hash = ""; }
+  else toSearch(smooth);
+});
+
+/* Price chart, with an optional comparison and a price alert line */
+function series(s) {
+  let a = [...s.t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const n = 252, w = [0];
+  for (let i = 1; i < n; i++) w.push(w[i - 1] + (rnd() - 0.5) + Math.sin(i / 23) * 0.12);
+  const mn = Math.min(...w), mx = Math.max(...w), lo = s.lo || s.p * 0.72, hi = s.hi || s.p * 1.3;
+  const v = w.map((x) => lo + (hi - lo) * (x - mn) / (mx - mn));
+  const prev = s.prev || s.p / (1 + s.c / 100), d1 = prev - v[n - 2];
+  const close = v.map((x, i) => Math.max(0.5, i < n - 1 ? x + d1 * Math.pow(i / (n - 2), 3) : s.p));
+  const days = [], dt = new Date(2026, 11, 16);
+  while (days.length < n) { if (dt.getDay() % 6) days.unshift(new Date(dt)); dt.setDate(dt.getDate() - 1); }
+  return close.map((c, i) => { const o = i ? close[i - 1] : c, sp = Math.abs(c - o) * 0.6 + c * 0.006 * rnd(); return { d: days[i], o, c, h: Math.max(o, c) + sp * rnd(), l: Math.min(o, c) - sp * rnd() }; });
+}
+
+const R = [["1M", 21], ["3M", 63], ["6M", 126], ["1Y", 252]];
+let cur = null, span = 63, kind = "line", data = [], geo = null, cmp = null, cmpData = [];
+const fmtD = (d) => `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const sgn = (v, dp = 1) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(dp) + "%";
+$("range").innerHTML = R.map(([l, n]) => `<button type="button" data-n="${n}" aria-pressed="${n === 63}">${l}</button>`).join("");
+const seg = (box, fn) => box.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b || b.disabled) return; box.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b))); fn(b); draw(); });
+seg($("range"), (b) => { span = +b.dataset.n; });
+seg($("style"), (b) => { kind = b.dataset.s; });
+
+function syncStyle() {
+  const btns = $("style").querySelectorAll("button"), candle = btns[1];
+  candle.disabled = !!cmp;
+  candle.title = cmp ? "Candles show one stock at a time" : "";
+  btns.forEach((b) => b.setAttribute("aria-pressed", String((cmp ? "line" : kind) === b.dataset.s)));
+  $("cmp").classList.toggle("on", !!cmp);
+}
+$("cmp").addEventListener("change", (e) => {
+  const t = e.target.value; cmp = t ? bySym(t) : null; cmpData = cmp ? series(cmp) : [];
+  syncStyle(); draw();
+});
+
+const svg = $("chart"), tip = $("tip");
+const CMPC = "#94a3b8";
+function draw() {
+  if (!cur || cur.live) return;
+  tip.classList.remove("on");
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
+  const pts = data.slice(-span), cps = cmp ? cmpData.slice(-span) : null, pctMode = !!cmp;
+  const base = pts[0].c, cbase = cps && cps[0].c;
+  const val = (p) => (pctMode ? (p.c / base - 1) * 100 : p.c), cval = (p) => (p.c / cbase - 1) * 100;
+  let lo, hi;
+  if (pctMode) { const all = [...pts.map(val), ...cps.map(cval)]; lo = Math.min(...all); hi = Math.max(...all); }
+  else { lo = Math.min(...pts.map((p) => (kind === "line" ? p.c : p.l))); hi = Math.max(...pts.map((p) => (kind === "line" ? p.c : p.h))); }
+  const alertPx = alerts[cur.t], aV = alertPx == null ? null : pctMode ? (alertPx / base - 1) * 100 : alertPx;
+  if (aV != null) { lo = Math.min(lo, aV); hi = Math.max(hi, aV); }
+  const pad = (hi - lo) * 0.08 || 1, mn = lo - pad, mx = hi + pad;
+  const Rm = 56, T = 8, B = 28, iw = W - Rm, ih = H - T - B;
+  const X = (i) => (pts.length === 1 ? 0 : (i / (pts.length - 1)) * (iw - 8) + 4), Y = (v) => T + (1 - (v - mn) / (mx - mn)) * ih;
+  const up = pts[pts.length - 1].c >= pts[0].c, col = pctMode ? "var(--accent)" : up ? "var(--pos)" : "var(--neg)", hex = pctMode ? "#22c55e" : up ? "#4ade80" : "#f87171";
+  const grid = [0, 1, 2, 3].map((k) => mn + ((mx - mn) * k) / 3);
+  const glab = (g) => (pctMode ? sgn(g, 0) : g.toFixed(g < 20 ? 2 : 0));
+  let h = `<defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex}" stop-opacity=".14"/><stop offset="1" stop-color="${hex}" stop-opacity="0"/></linearGradient></defs>`;
+  h += grid.map((g) => `<line x1="0" x2="${iw}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--line)" stroke-dasharray="${g === grid[0] ? "0" : "2 4"}"/><text x="${W - 2}" y="${Y(g) + 4}" text-anchor="end">${glab(g)}</text>`).join("");
+  if (pctMode && mn < 0 && mx > 0) h += `<line x1="0" x2="${iw}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line2)"/>`;
+  const step = Math.ceil(pts.length / Math.max(2, Math.floor(iw / 80)));
+  for (let i = 0; i < pts.length; i += step) h += `<text x="${X(i)}" y="${H - 6}" text-anchor="${i ? "middle" : "start"}">${fmtD(pts[i].d)}</text>`;
+  const path = (arr, f) => arr.map((p, i) => (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(f(p)).toFixed(1)).join("");
+  if (pctMode || kind === "line") {
+    const d = path(pts, val), lx = X(pts.length - 1), ly = Y(val(pts[pts.length - 1]));
+    h += `<path d="${d}L${lx},${T + ih}L${X(0)},${T + ih}Z" fill="url(#fill)"/>`;
+    if (pctMode) { const cd = path(cps, cval), cy = Y(cval(cps[cps.length - 1])); h += `<path d="${cd}" fill="none" stroke="${CMPC}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${lx}" cy="${cy}" r="3" fill="${CMPC}" stroke="var(--card)" stroke-width="2"/>`; }
+    h += `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (!pctMode) h += `<line x1="${lx}" x2="${iw}" y1="${ly}" y2="${ly}" stroke="${col}" stroke-opacity=".35" stroke-dasharray="2 3"/>`;
+    h += `<circle cx="${lx}" cy="${ly}" r="3" fill="${col}" stroke="var(--card)" stroke-width="2"/>`;
+  } else {
+    const bw = Math.max(1, Math.min(10, (iw / pts.length) * 0.6));
+    h += pts.map((p, i) => { const c = p.c >= p.o ? "var(--pos)" : "var(--neg)", y1 = Y(Math.max(p.o, p.c)), y2 = Y(Math.min(p.o, p.c)); return `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(p.h)}" y2="${Y(p.l)}" stroke="${c}"/><rect x="${X(i) - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(1, y2 - y1)}" rx="${bw > 4 ? 1 : 0}" fill="${c}"/>`; }).join("");
+  }
+  if (aV != null) {
+    const ay = Y(aV);
+    h += `<line x1="0" x2="${iw}" y1="${ay}" y2="${ay}" stroke="var(--ink)" stroke-opacity=".7" stroke-dasharray="5 4"/><rect x="${iw + 4}" y="${ay - 9}" width="${Rm - 4}" height="18" rx="4" fill="var(--ink)"/><text class="al" x="${W - 4}" y="${ay + 4}" text-anchor="end">${pctMode ? sgn(aV, 0) : alertPx.toFixed(alertPx < 1000 ? 2 : 0)}</text>`;
+  }
+  h += `<line id="cx" y1="${T}" y2="${T + ih}" stroke="var(--ink2)" stroke-opacity=".5" stroke-dasharray="2 3" visibility="hidden"/><circle id="cd" r="4" fill="var(--ink)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = h;
+  geo = { pts, cps, X, Y, val, cval, iw, W, pctMode };
+  const lab = R.find((r) => r[1] === span)[0], ch = (pts[pts.length - 1].c / pts[0].c - 1) * 100;
+  if (pctMode) {
+    const cc = (cps[cps.length - 1].c / cps[0].c - 1) * 100;
+    $("hover").innerHTML = `<span class="lgd"><i style="background:var(--accent)"></i>$${esc(cur.t)} <span class="${ch >= 0 ? "up" : "down"}">${pct(ch)}</span></span><span class="lgd"><i style="background:${CMPC}"></i>$${esc(cmp.t)} <span class="${cc >= 0 ? "up" : "down"}">${pct(cc)}</span></span>over ${lab}`;
+  } else $("hover").innerHTML = `<span class="${ch >= 0 ? "up" : "down"}">${pct(ch)}</span> over ${lab}`;
+}
+const ro = new ResizeObserver(draw); ro.observe(svg);
+const fullDate = (d) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+svg.addEventListener("pointermove", (e) => {
+  if (!geo) return;
+  const r = svg.getBoundingClientRect(), i = Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / geo.iw)) * (geo.pts.length - 1)), p = geo.pts[i];
+  const x = geo.X(i), y = geo.Y(geo.val(p)), cx = svg.querySelector("#cx"), cd = svg.querySelector("#cd");
+  cx.setAttribute("x1", x); cx.setAttribute("x2", x); cx.setAttribute("visibility", "visible");
+  cd.setAttribute("cx", x); cd.setAttribute("cy", y); cd.setAttribute("visibility", "visible");
+  if (geo.pctMode) {
+    const q2 = geo.cps[i], a1 = geo.val(p), a2 = geo.cval(q2);
+    tip.innerHTML = `<b>${fullDate(p.d)}</b><dl><dt><i class="sw" style="background:var(--accent)"></i>$${esc(cur.t)}</dt><dd>${money(p.c)}</dd><dt></dt><dd class="${a1 >= 0 ? "up" : "down"}">${pct(a1)}</dd><dt><i class="sw" style="background:${CMPC}"></i>$${esc(cmp.t)}</dt><dd>${money(q2.c)}</dd><dt></dt><dd class="${a2 >= 0 ? "up" : "down"}">${pct(a2)}</dd></dl>`;
+  } else {
+    const k = data.length - geo.pts.length + i, prevC = k > 0 ? data[k - 1].c : p.o, chg = (p.c / prevC - 1) * 100;
+    tip.innerHTML = `<b>${fullDate(p.d)}</b><dl><dt>Open</dt><dd>${money(p.o)}</dd><dt>High</dt><dd>${money(p.h)}</dd><dt>Low</dt><dd>${money(p.l)}</dd><dt>Close</dt><dd>${money(p.c)}</dd><dt>Change</dt><dd class="${chg >= 0 ? "up" : "down"}">${pct(chg)}</dd></dl>`;
+  }
+  const w = tip.offsetWidth; let left = x + 16; if (left + w > geo.W) left = x - 16 - w;
+  tip.style.transform = `translateX(${Math.max(0, left)}px)`; tip.classList.add("on");
+});
+svg.addEventListener("pointerleave", draw);
+
+/* Swipe the chart on touch screens to change the range */
+let sw = null;
+svg.addEventListener("pointerdown", (e) => { sw = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+svg.addEventListener("pointercancel", () => { sw = null; });
+svg.addEventListener("pointerup", (e) => {
+  if (!sw) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = performance.now() - sw.t; sw = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || dt > 500) return;
+  const k = R.findIndex((r) => r[1] === span), n = Math.min(R.length - 1, Math.max(0, k + (dx < 0 ? 1 : -1)));
+  if (n === k) return;
+  span = R[n][1];
+  $("range").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.n === span)));
+  draw();
+});
+if (matchMedia("(pointer: coarse)").matches) $("sample").textContent = "Sample prices for this demo · Swipe the chart to change the range";
+
+/* Price alerts, demo only, kept in this browser */
+let alerts = {};
+try { alerts = JSON.parse(localStorage.getItem("tc-alerts") || "{}") || {}; } catch (e) { alerts = {}; }
+const saveAlerts = () => { try { localStorage.setItem("tc-alerts", JSON.stringify(alerts)); } catch (e) {} };
+let editing = false;
+const BELL = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
+function renderAlert(focus) {
+  const z = $("s-alert"), t = cur.t, a = alerts[t];
+  if (editing) {
+    z.innerHTML = `<form class="aform" id="aform" novalidate><label for="aval">Alert me when $${esc(t)} reaches</label><span class="money"><span>$</span><input id="aval" inputmode="decimal" autocomplete="off" value="${a != null ? a.toFixed(2) : ""}" placeholder="${cur.p.toFixed(2)}" aria-describedby="aerr"></span><button class="btn sm" type="submit">Set alert</button><button class="linkbtn" type="button" data-a="cancel">Cancel</button><p class="aerr" id="aerr" aria-live="polite"></p><p class="demo">Demo only. The alert shows on the chart, and no notifications are sent</p></form>`;
+    if (focus) $("aval").focus();
+  } else if (a != null) {
+    const d = (a / cur.p - 1) * 100;
+    z.innerHTML = `<span class="aset">${BELL}<span>Alert at <b>${money(a)}</b>, ${Math.abs(d).toFixed(2)}% ${d >= 0 ? "above" : "below"} today’s price</span></span><button class="linkbtn" type="button" data-a="edit">Edit</button><button class="linkbtn" type="button" data-a="remove">Remove</button>`;
+    if (focus) z.querySelector("[data-a=edit]").focus();
+  } else {
+    z.innerHTML = `<button class="ghost sm" type="button" data-a="edit">${BELL}Set price alert</button>`;
+    if (focus) z.querySelector("[data-a=edit]").focus();
+  }
+}
+$("s-alert").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const act = b.dataset.a;
+  if (act === "edit") editing = true;
+  else if (act === "cancel") editing = false;
+  else if (act === "remove") { delete alerts[cur.t]; saveAlerts(); draw(); }
+  renderAlert(true);
+});
+$("s-alert").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const raw = $("aval").value.replace(/[$,\s]/g, ""), v = parseFloat(raw);
+  if (!raw || !isFinite(v) || v <= 0) { $("aerr").textContent = "Enter a price above $0, like " + cur.p.toFixed(2); $("aval").focus(); return; }
+  if (v > cur.p * 20) { $("aerr").textContent = `That’s more than 20 times today’s price of ${money(cur.p)}. Check the number`; $("aval").focus(); return; }
+  alerts[cur.t] = Math.round(v * 100) / 100; saveAlerts(); editing = false;
+  renderAlert(true); draw();
+});
+$("s-alert").addEventListener("keydown", (e) => { if (e.key === "Escape" && editing) { editing = false; renderAlert(true); } });
+
+/* Stock page */
+const SPIN = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>`;
+function syncStar() {
+  if (!cur) return;
+  const w = watched(cur.t), b = $("s-star");
+  b.setAttribute("aria-pressed", String(w));
+  b.querySelector("span").textContent = w ? "On your watchlist" : "Add to watchlist";
+}
+$("s-star").addEventListener("click", () => { if (cur) toggleWatch(cur.t); });
+const nbr = (s, d) => ALL[(ALL.indexOf(s) + d + ALL.length) % ALL.length];
+function stock(s) {
+  if (cur !== s) { cmp = null; cmpData = []; editing = false; }
+  $("stock").classList.toggle("lonly", !!s.live);
+  if (s.live) {
+    cur = s; data = [];
+    $("s-tk").textContent = `$${s.t}`;
+    $("s-nm").textContent = s.n || `$${s.t}`;
+    runLive(s, false);
+    return;
+  }
+  cur = s; data = series(s);
+  $("s-tk").textContent = `$${s.t}` + (s.x ? ` · ${s.x}` : "");
+  $("s-nm").textContent = s.n;
+  $("s-px").textContent = money(s.p);
+  const prev = s.prev || s.p / (1 + s.c / 100);
+  $("s-ch").className = s.c >= 0 ? "up" : "down";
+  $("s-ch").textContent = `${s.c >= 0 ? "+" : "−"}${Math.abs(s.p - prev).toFixed(2)} (${pct(s.c)}) today`;
+  const pv = nbr(s, -1), nx = nbr(s, 1);
+  $("s-prev").href = "#" + pv.t.toLowerCase(); $("s-prev").querySelector("span").textContent = "$" + pv.t; $("s-prev").setAttribute("aria-label", `Previous stock, $${pv.t}`);
+  $("s-next").href = "#" + nx.t.toLowerCase(); $("s-next").querySelector("span").textContent = "$" + nx.t; $("s-next").setAttribute("aria-label", `Next stock, $${nx.t}`);
+  $("s-mood").innerHTML = s.m
+    ? `<span class="grp">Mood ${mood(s.m)}</span><span class="grp">${hype(s.h)}</span>`
+    : `<span>No labelled posts yet, so there’s no mood or hype rating</span>`;
+  const hiS = s.hi || Math.max(...data.map((p) => p.h)), loS = s.lo || Math.min(...data.map((p) => p.l)), yr = (s.p / data[0].c - 1) * 100;
+  const st = [["Previous close", money(prev)], ["52-week high", money(hiS)], ["52-week low", money(loS)], s.last || ["1-year change", pct(yr)]];
+  $("stats").innerHTML = st.map(([l, v]) => `<div><p>${esc(l)}</p><span class="num">${esc(v)}</span></div>`).join("");
+  $("cmp").innerHTML = `<option value="">Compare with…</option>` + ALL.filter((x) => x !== s).map((x) => `<option value="${x.t}">$${x.t} · ${esc(x.n)}</option>`).join("");
+  $("cmp").value = cmp ? cmp.t : "";
+  syncStyle();
+  runLive(s, false);
+  $("posts").innerHTML = s.post
+    ? `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.post)}</a>` : `<span style="font-size:16px">${esc(s.post)}</span>`}<div class="meta">${mood(s.m)}${hype(s.h)}${s.meta ? `<span>${esc(s.meta)}</span>` : ""}</div></li>`
+    : `<li style="color:var(--ink2)">No labelled posts mention $${esc(s.t)} yet</li>`;
+  syncStar(); renderAlert(false);
+  requestAnimationFrame(draw);
+}
+
+
+/* ---------- Live AI read: Claude searches Reddit and X, then scores the hype ---------- */
+const W = [0.3, 0.25, 0.3, 0.15], DN = ["Urgency", "Herd mentality", "Fear of missing gains", "Excitement"];
+const MK = { positive: "p", negative: "n", neutral: "u" };
+const TICK_RE = /^[a-z]{1,5}(\.[a-z])?$/;
+const getSample = () => { try { return window.claude && window.claude.use ? window.claude.use("sample") : Promise.resolve(null); } catch (e) { return Promise.resolve(null); } };
+const liveCache = new Map(), liveStocks = new Map();
+let liveCtl = null, liveSeq = 0, liveTimer = null;
+const hypeLabel = (h) => (h < 3 ? "Calm" : h < 5 ? "Warm" : h < 7 ? "Heated" : "Frenzy");
+const EXT = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>`;
+const ruler = (h) => `<span class="ticks big" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<b class="${i < Math.round(h) ? "on" : ""}"></b>`).join("")}</span>`;
+function liveStock(k) { const t = k.toUpperCase(); if (!liveStocks.has(t)) liveStocks.set(t, { t, n: "", live: true }); return liveStocks.get(t); }
+
+function livePrompt(s) {
+  const t = s.t, nm = s.n ? ` (${s.n})` : "";
+  return `You are the research engine for a stock sentiment site. Find out what retail investors are saying about $${t}${nm} right now. Today is ${new Date().toDateString()}.
+
+Run several web searches, for example: "$${t} reddit", "${t} stock reddit", "${t} wallstreetbets", "$${t} stocktwits", "$${t} stock twitter", and recent news about retail or social media sentiment on ${t}.
+
+Collect up to 8 items from the last 30 days, most recent first, preferring the last 7 days. Good items are Reddit threads or comments, X posts, Stocktwits posts, and news articles that quote retail traders or social media. Use each URL exactly as it appeared in your search results. A Reddit or X link from the results is fine even if you could not open the page. Never make up a URL, a post or a quote.
+
+Rate each item:
+- mood: "positive", "negative" or "neutral" toward the stock
+- urgency (0-10): pressure to act right now
+- herd (0-10): crowd-following, "everyone is buying"
+- fomo (0-10): fear of missing gains, moon talk
+- excitement (0-10): hype words, rocket emojis, all caps
+
+Also give an overall read across everything you found, even if you found few direct posts: an overall mood and the same four scores for the conversation as a whole.
+
+Reply with JSON only, no prose, in exactly this shape:
+{"found": true, "company": "<official company or fund name>", "summary": "<3 to 5 sentences in your own words on what people are saying and why; mention if X or Reddit results were thin>", "overall": {"mood": "positive|negative|neutral", "urgency": 0, "herd": 0, "fomo": 0, "excitement": 0}, "posts": [{"text": "<the post or headline, under 15 words>", "source": "<r/subreddit, X, Stocktwits, or the publication>", "kind": "reddit|x|stocktwits|news", "date": "<YYYY-MM-DD or empty>", "url": "https://...", "mood": "positive", "urgency": 0, "herd": 0, "fomo": 0, "excitement": 0}], "sources": [{"title": "<page title>", "url": "https://..."}]}
+
+Only if $${t} is not a real listed stock or fund, return {"found": false, "company": "", "summary": "<one sentence>", "posts": []}.`;
+}
+
+function normalize(v) {
+  const clamp = (n) => Math.max(0, Math.min(10, Number(n) || 0));
+  const isUrl = (u) => /^https:\/\//i.test(String(u || ""));
+  const KINDS = { reddit: "Reddit", x: "X", stocktwits: "Stocktwits", news: "News" };
+  const posts = (Array.isArray(v && v.posts) ? v.posts : []).slice(0, 8).map((p) => ({
+    text: String((p && p.text) || "").trim().slice(0, 200),
+    source: String((p && p.source) || "").trim().slice(0, 48),
+    kind: KINDS[p && p.kind] ? p.kind : "",
+    date: /^\d{4}-\d{2}-\d{2}$/.test(String((p && p.date) || "")) ? p.date : "",
+    url: isUrl(p && p.url) ? String(p.url) : "",
+    mood: MK[p && p.mood] ? p.mood : "neutral",
+    d: [clamp(p && p.urgency), clamp(p && p.herd), clamp(p && p.fomo), clamp(p && p.excitement)],
+  })).filter((p) => p.text);
+  posts.forEach((p) => { p.h = W.reduce((a, w, i) => a + w * p.d[i], 0); });
+  const sources = (Array.isArray(v && v.sources) ? v.sources : []).filter((x) => x && isUrl(x.url)).slice(0, 8).map((x) => ({ title: String(x.title || x.url).slice(0, 120), url: String(x.url) }));
+  const n = posts.length, cnt = { positive: 0, negative: 0, neutral: 0 };
+  posts.forEach((p) => cnt[p.mood]++);
+  const ov = (v && v.overall) || null;
+  const ovD = ov ? [clamp(ov.urgency), clamp(ov.herd), clamp(ov.fomo), clamp(ov.excitement)] : null;
+  const summary = String((v && v.summary) || "").slice(0, 1400);
+  let moodV, hypeV, drv, partial = false;
+  if (n) {
+    hypeV = posts.reduce((a, p) => a + p.h, 0) / n;
+    drv = W.map((_, i) => posts.reduce((a, p) => a + p.d[i], 0) / n);
+    moodV = cnt.positive > cnt.negative && cnt.positive >= cnt.neutral ? "positive" : cnt.negative > cnt.positive && cnt.negative >= cnt.neutral ? "negative" : "neutral";
+  } else if (ovD && summary) {
+    partial = true; drv = ovD; hypeV = W.reduce((a, w, i) => a + w * ovD[i], 0);
+    moodV = MK[ov.mood] ? ov.mood : "neutral";
+  }
+  const has = !!moodV && !(v && v.found === false);
+  const pos = n ? cnt.positive : moodV === "positive" ? 1 : 0, neg = n ? cnt.negative : moodV === "negative" ? 1 : 0;
+  const lean = !has ? null : neg > pos ? "Sell" : pos > neg && hypeV < 6 ? "Buy" : "Hold";
+  return { found: has, partial, company: String((v && v.company) || "").slice(0, 80), summary, posts, sources, cnt, n, hype: hypeV || 0, drv: drv || [0, 0, 0, 0], mood: moodV, lean, at: Date.now() };
+}
+
+function stopTimer() { if (liveTimer) { clearInterval(liveTimer); liveTimer = null; } }
+function renderLoading(s) {
+  stopTimer();
+  const t0 = Date.now();
+  $("ai").className = "panel ai";
+  $("ai").innerHTML = `<span class="spin">${SPIN}</span><div role="status"><p>Searching Reddit and X for $${esc(s.t)}…</p><span>Reading live posts, then rating each one. This can take up to a minute. <b class="num" id="ai-sec">0s</b></span></div>`;
+  liveTimer = setInterval(() => { const el = $("ai-sec"); if (el) el.textContent = Math.round((Date.now() - t0) / 1000) + "s"; else stopTimer(); }, 1000);
+}
+function renderNote(title, body) {
+  stopTimer();
+  $("ai").className = "panel ai";
+  $("ai").innerHTML = `${SPIN}<div><p>${esc(title)}</p><span>${esc(body)}</span></div>`;
+}
+function renderLive(s, r) {
+  stopTimer();
+  if (r.company && s.live) { s.n = r.company; $("s-nm").textContent = r.company; }
+  $("ai-again").hidden = false;
+  const box = $("ai");
+  if (!r.found) {
+    box.className = "panel ai";
+    box.innerHTML = `${SPIN}<div><p>Couldn’t read the mood for $${esc(s.t)}</p><span>${esc(r.summary || "The search found no recent discussion of this stock. Select Search again to retry.")}</span></div>`;
+    return;
+  }
+  const c = r.cnt, mk = MK[r.mood];
+  box.className = "live";
+  box.innerHTML = `
+  <div class="lgrid">
+    <div class="lcard"><p class="k">Mood</p><p class="v ${mk === "p" ? "up" : mk === "n" ? "down" : ""}">${M[mk]}</p><p class="s">${r.partial ? "From news and commentary. Few direct posts turned up" : `${c.positive} positive, ${c.negative} negative, ${c.neutral} neutral of ${r.n} ${r.n === 1 ? "post" : "posts"}`}</p></div>
+    <div class="lcard"><p class="k">Lean</p><p class="v ${r.lean === "Buy" ? "up" : r.lean === "Sell" ? "down" : ""}">${r.lean}</p><p class="s">Based on the mood of the posts and how much hype they carry. Not financial advice</p></div>
+    <div class="lcard"><p class="k">Hype / FOMO rating</p><p class="v num">${r.hype.toFixed(1)}<small>/10</small></p><div class="hrow">${ruler(r.hype)}<span class="hl">${hypeLabel(r.hype)}</span></div></div>
+  </div>
+  <div class="lsec"><h3>What drives the hype rating</h3><p class="s">${r.partial ? "The conversation as a whole is scored on four questions" : "Each post is scored on four questions"}. Each one counts for the share shown</p>
+    <dl class="drv">${DN.map((nm, i) => `<div><dt>${nm}<span>${Math.round(W[i] * 100)}%</span></dt><dd><span class="dbar"><i style="--w:${(r.drv[i] * 10).toFixed(1)}%"></i></span><b class="num">${r.drv[i].toFixed(1)}/10</b></dd></div>`).join("")}</dl></div>
+  ${r.summary ? `<div class="lsec"><h3>What people are saying</h3><p class="sum">${esc(r.summary)}</p></div>` : ""}
+  ${r.n ? `<div class="lsec"><h3>Example posts</h3><ul class="lposts">${r.posts.map((p) => `<li><p>“${esc(p.text)}”</p><div class="meta">${mood(MK[p.mood])}<span class="hype">Hype ${p.h.toFixed(1)}/10</span>${p.date ? `<span>${esc(new Date(p.date + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</span>` : ""}${p.url ? `<a class="src" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.source || "Source")}${EXT}</a>` : p.source ? `<span>${esc(p.source)}</span>` : ""}</div></li>`).join("")}</ul></div>` : ""}
+  ${r.sources.length && !r.n ? `<div class="lsec"><h3>Sources</h3><ul class="lsrc">${r.sources.map((x) => `<li><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}${EXT}</a></li>`).join("")}</ul></div>` : ""}
+  <p class="stamp">Searched ${new Date(r.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</p>`;
+}
+
+async function runLive(s, fresh) {
+  const seq = ++liveSeq;
+  if (liveCtl) liveCtl.abort();
+  liveCtl = new AbortController();
+  $("ai-again").hidden = true;
+  if (!fresh && liveCache.has(s.t)) return renderLive(s, liveCache.get(s.t));
+  renderLoading(s);
+  const sample = await getSample().catch(() => null);
+  if (seq !== liveSeq) return;
+  if (!sample) { $("ai-again").hidden = false; return renderNote("Live search isn’t available here", "Open this page in Claude to search Reddit and X live. It uses your own Claude usage and asks you to allow it the first time."); }
+  let lim = null; try { lim = await sample.limits(); } catch (e) {}
+  if (seq !== liveSeq) return;
+  if (!lim || !lim.webSearch) { $("ai-again").hidden = false; return renderNote("Web search is off for your account", "Live search needs web search turned on in your Claude settings. Turn it on, then select Search again."); }
+  try {
+    const opts = { webSearch: true, signal: liveCtl.signal };
+    if (fresh) opts.cache = false;
+    const v = await sample.json(livePrompt(s), opts);
+    if (seq !== liveSeq) return;
+    const r = normalize(v); liveCache.set(s.t, r); renderLive(s, r);
+  } catch (err) {
+    if (seq !== liveSeq || (err && err.name === "AbortError")) return;
+    $("ai-again").hidden = false;
+    const code = err && err.code;
+    if (code === "not_granted") renderNote("Live search wasn’t allowed", "Select Search again and allow the request to read Reddit and X for this stock.");
+    else if (code === "rate_limited") renderNote("Too many searches right now", "Wait a minute, then select Search again.");
+    else renderNote("The search didn’t finish", "Something went wrong while reading Reddit and X. Select Search again to retry.");
+  }
+}
+$("ai-again").addEventListener("click", () => { if (cur) runLive(cur, true); });
+
+/* Scan live now: what is being hyped right now */
+const scanPrompt = () => `Use web search to find which US-listed stocks are being hyped most on Reddit (r/wallstreetbets, r/stocks, r/Superstonk and similar) and on X right now, in roughly the last 3 days. Today is ${new Date().toDateString()}. Only include stocks you found real recent discussion for, with a real https URL to one post or thread. Reply with JSON only: {"stocks": [{"ticker": "TSLA", "name": "Tesla, Inc.", "why": "<under 15 words, your own words, on why people are talking about it>", "url": "https://..."}]} with up to 6 stocks, most hyped first.`;
+let scanning = false;
+$("scan").addEventListener("click", async () => {
+  if (scanning) return;
+  const note = $("scannote"), out = $("scanres");
+  const sample = await getSample().catch(() => null);
+  if (!sample) { note.textContent = "Live scanning works when this page is opened in Claude"; return; }
+  let lim = null; try { lim = await sample.limits(); } catch (e) {}
+  if (!lim || !lim.webSearch) { note.textContent = "Live scanning needs web search turned on in your Claude settings"; return; }
+  scanning = true; $("scan").setAttribute("aria-busy", "true");
+  note.textContent = "Searching Reddit and X for what’s being hyped right now. This can take up to a minute";
+  try {
+    const v = await sample.json(scanPrompt(), { webSearch: true, cache: false });
+    const list = (Array.isArray(v && v.stocks) ? v.stocks : []).map((x) => ({ t: String((x && x.ticker) || "").replace(/^\$/, "").toUpperCase(), n: String((x && x.name) || "").slice(0, 60), why: String((x && x.why) || "").slice(0, 140), url: /^https:\/\//i.test(String((x && x.url) || "")) ? String(x.url) : "" })).filter((x) => /^[A-Z]{1,5}(\.[A-Z])?$/.test(x.t)).slice(0, 6);
+    if (!list.length) { note.textContent = "The scan found no clearly hyped stocks just now. Try again in a while"; out.hidden = true; return; }
+    note.textContent = `Live scan, ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+    out.innerHTML = list.map((x) => `<li><a class="sc-main" href="#${x.t.toLowerCase()}"><span class="tk">$${esc(x.t)}</span><span class="nm">${esc(x.n)}</span><span class="why">${esc(x.why)}</span></a>${x.url ? `<a class="src" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Source${EXT}</a>` : ""}</li>`).join("");
+    out.hidden = false;
+  } catch (err) {
+    const code = err && err.code;
+    note.textContent = code === "not_granted" ? "Scanning wasn’t allowed. Select Scan live now and allow it" : code === "rate_limited" ? "Too many searches right now. Wait a minute and try again" : "The scan didn’t finish. Select Scan live now to retry";
+  } finally { scanning = false; $("scan").removeAttribute("aria-busy"); }
+});
+
+/* Keyboard: / to search, left and right arrows between stocks */
+addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+  const el = e.target, typing = el.closest && el.closest("input, textarea, select, [contenteditable]");
+  if (typing) return;
+  if (e.key === "/") {
+    e.preventDefault();
+    if ($("home").hidden) { wantSearch = true; location.hash = ""; } else toSearch(smooth);
+  } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !$("stock").hidden && cur && !cur.live && !el.closest(".seg")) {
+    e.preventDefault();
+    const at = ALL.find((x) => x.t.toLowerCase() === location.hash.slice(1).toLowerCase()) || cur;
+    location.hash = nbr(at, e.key === "ArrowLeft" ? -1 : 1).t.toLowerCase();
+  }
+});
+
+/* Routing with page transitions, and the home scroll position kept */
+let homeY = 0, first = true;
+function routeNow(animate) {
+  const k = location.hash.slice(1).toLowerCase(), s = ALL.find((x) => x.t.toLowerCase() === k) || (TICK_RE.test(k) ? liveStock(k) : null);
+  if (!s && liveCtl) { liveCtl.abort(); liveSeq++; stopTimer(); }
+  const wasHome = !$("home").hidden;
+  if (s && wasHome && !first) homeY = scrollY;
+  closeS();
+  $("home").hidden = !!s; $("stock").hidden = !s;
+  const shown = s ? $("stock") : $("home");
+  if (animate) { shown.classList.remove("enter"); void shown.offsetWidth; shown.classList.add("enter"); }
+  document.title = s ? `${s.t} sentiment and hype rating · TrueCurrent` : "TrueCurrent";
+  if (s) { stock(s); scrollToY(0, false); }
+  else if (wantSearch) { wantSearch = false; toSearch("auto"); }
+  else if (!first && !wasHome) scrollToY(homeY, false);
+  first = false;
+}
+function route() {
+  if (first) return routeNow(false);
+  if (document.startViewTransition && !reduce) { const vt = document.startViewTransition(() => routeNow(false)); [vt.ready, vt.finished, vt.updateCallbackDone].forEach((pr) => pr && pr.catch(() => {})); }
+  else routeNow(!reduce);
+}
+addEventListener("hashchange", route); route();
+setTimeout(() => document.body.classList.add("ready"), 900);
+
+/* ---------- Motion layer ---------- */
+/* Text reveal: split headings into words */
+document.querySelectorAll(".split").forEach((el) => {
+  let i = 0;
+  const walk = (node) => {
+    [...node.childNodes].forEach((n) => {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach((part) => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) frag.appendChild(document.createTextNode(" "));
+          else { const w = document.createElement("span"); w.className = "w"; const inner = document.createElement("span"); inner.style.setProperty("--i", i++); inner.textContent = part; w.appendChild(inner); frag.appendChild(w); }
+        });
+        n.replaceWith(frag);
+      } else if (n.nodeType === 1) walk(n);
+    });
+  };
+  el.setAttribute("aria-label", el.textContent.trim());
+  walk(el);
+  el.querySelectorAll(".w").forEach((w) => w.setAttribute("aria-hidden", "true"));
+});
+/* Sub-headings sit inside revealing blocks; let the block’s class drive them */
+
+/* Loading screen, once per visit */
+const loader = $("loader");
+let seen = false; try { seen = !!sessionStorage.getItem("tc-seen"); } catch (e) {}
+const startMotion = () => document.body.classList.add("go");
+if (reduce || seen || location.hash.length > 1) { loader.remove(); startMotion(); }
+else setTimeout(() => { loader.classList.add("done"); startMotion(); try { sessionStorage.setItem("tc-seen", "1"); } catch (e) {} setTimeout(() => loader.remove(), 600); }, 1000);
+
+/* Scroll animations */
+const io = new IntersectionObserver((ents) => ents.forEach((en) => {
+  if (!en.isIntersecting) return;
+  const el = en.target; el.classList.add("in"); io.unobserve(el);
+  if (el.classList.contains("grid")) setTimeout(() => el.classList.add("settled"), 1200);
+}), { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+document.querySelectorAll("[data-reveal], .grid").forEach((el) => io.observe(el));
+if (reduce) document.querySelectorAll("[data-reveal], .grid").forEach((el) => el.classList.add("in", "settled"));
+
+/* Background price lines: periodic random walks so the drift loops seamlessly */
+(function bg() {
+  const layers = document.querySelectorAll(".bgl");
+  const cfg = [[3, 0.06, 1], [3, 0.09, 1.25], [2, 0.13, 1.5]];
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  layers.forEach((layer, li) => {
+    const [count, op, sw] = cfg[li];
+    let paths = "";
+    for (let k = 0; k < count; k++) {
+      const N = 60, half = [], base = 140 + k * (720 / count) + li * 60;
+      let y = 0;
+      for (let i = 0; i <= N; i++) { y += (rnd() - 0.5) * 46 + Math.sin(i / 6 + k) * 6; half.push(y); }
+      const end = half[N];
+      const pts = half.map((v, i) => v - end * (i / N));
+      const d = [...pts, ...pts.slice(1)].map((v, i) => (i ? "L" : "M") + (i * 1000 / N).toFixed(1) + "," + (base + v).toFixed(1)).join("");
+      paths += `<path d="${d}" fill="none" stroke="#22c55e" stroke-opacity="${op}" stroke-width="${sw}" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+    }
+    layer.innerHTML = `<svg viewBox="0 0 2000 1000" preserveAspectRatio="none">${paths}</svg>`;
+  });
+})();
+
+/* Scroll: progress bar, animated nav, parallax */
+const hdr = document.querySelector("header"), prog = document.querySelector(".progress"), bgfx = $("bgfx");
+let lastY = scrollY, ticking = false;
+function onScroll() {
+  ticking = false;
+  const y = scrollY, max = document.documentElement.scrollHeight - innerHeight;
+  prog.style.setProperty("--p", max > 0 ? Math.min(1, y / max) : 0);
+  hdr.classList.toggle("scrolled", y > 8);
+  const open = !sg.hidden || cpanel.classList.contains("open");
+  if (Math.abs(y - lastY) > 4) { hdr.classList.toggle("tuck", !reduce && y > lastY && y > 320 && !open); lastY = y; }
+  if (!reduce) bgfx.style.setProperty("--sy", y);
+}
+addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+addEventListener("resize", onScroll);
+hdr.addEventListener("focusin", () => hdr.classList.remove("tuck"));
+
+/* Custom cursor (mouse only) */
+if (matchMedia("(pointer: fine)").matches && !reduce) {
+  const cur = $("cur"), dot = cur.querySelector(".cur-dot"), ring = cur.querySelector(".cur-ring");
+  document.documentElement.classList.add("has-cur");
+  let mx = -100, my = -100, rx = -100, ry = -100, sc = 1, tsc = 1;
+  const HOT = "a, button, summary, select, .lg, [data-magnetic]", OFF = "input, textarea, #chart";
+  addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+    mx = e.clientX; my = e.clientY;
+    const t = e.target;
+    const off = !!(t.closest && t.closest(OFF)), hot = !off && !!(t.closest && t.closest(HOT));
+    cur.classList.toggle("off", off); cur.classList.toggle("hot", hot);
+    tsc = hot ? 1.6 : 1;
+  }, { passive: true });
+  addEventListener("pointerdown", () => { tsc *= 0.8; });
+  addEventListener("pointerup", () => { tsc = cur.classList.contains("hot") ? 1.6 : 1; });
+  document.addEventListener("mouseleave", () => cur.classList.add("off"));
+  document.addEventListener("mouseenter", () => cur.classList.remove("off"));
+  (function loop() {
+    rx += (mx - rx) * 0.2; ry += (my - ry) * 0.2; sc += (tsc - sc) * 0.2;
+    dot.style.transform = `translate3d(${mx}px,${my}px,0)`;
+    ring.style.transform = `translate3d(${rx}px,${ry}px,0) scale(${sc})`;
+    requestAnimationFrame(loop);
+  })();
+}
+
+/* Magnetic buttons */
+if (!reduce) document.querySelectorAll("[data-magnetic]").forEach((el) => {
+  el.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+    const r = el.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+    el.style.setProperty("--mx", (x * 0.22).toFixed(1) + "px"); el.style.setProperty("--my", (y * 0.32).toFixed(1) + "px");
+  });
+  el.addEventListener("pointerleave", () => { el.style.setProperty("--mx", "0px"); el.style.setProperty("--my", "0px"); });
+});
+
+/* FAQ accordion with a height animation */
+document.querySelectorAll(".qa").forEach((d) => {
+  const sum = d.querySelector("summary"), body = d.querySelector(".qa-a");
+  let anim = null;
+  sum.addEventListener("click", (e) => {
+    if (reduce) return;
+    e.preventDefault();
+    if (anim) anim.cancel();
+    if (!d.open) {
+      d.open = true;
+      const h = body.scrollHeight;
+      anim = body.animate([{ height: "0px", opacity: 0 }, { height: h + "px", opacity: 1 }], { duration: 380, easing: "cubic-bezier(.22,1,.36,1)" });
+    } else {
+      const h = body.offsetHeight;
+      anim = body.animate([{ height: h + "px", opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 300, easing: "cubic-bezier(.22,1,.36,1)" });
+      anim.onfinish = () => { d.open = false; };
+    }
+    anim.addEventListener("finish", () => { anim = null; });
+  });
+});
+
+/* Floating contact button */
+const fab = $("fab"), cpanel = $("cpanel"), cform = $("cform");
+function setContact(open) {
+  cpanel.classList.toggle("open", open); fab.setAttribute("aria-expanded", String(open));
+  if (open) { hdr.classList.remove("tuck"); setTimeout(() => (cform.hidden ? $("cf-again") : $("cf-n")).focus(), 60); }
+}
+fab.addEventListener("click", () => setContact(!cpanel.classList.contains("open")));
+$("cp-x").addEventListener("click", () => { setContact(false); fab.focus(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape" && cpanel.classList.contains("open")) { setContact(false); fab.focus(); } });
+document.addEventListener("pointerdown", (e) => { if (cpanel.classList.contains("open") && !e.target.closest(".fabwrap")) setContact(false); });
+cform.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const n = $("cf-n").value.trim(), em = $("cf-e").value.trim(), m = $("cf-m").value.trim(), err = $("cf-err");
+  [$("cf-e"), $("cf-m")].forEach((x) => x.removeAttribute("aria-invalid"));
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { err.textContent = "Enter an email address so we can reply, like you@example.com"; $("cf-e").setAttribute("aria-invalid", "true"); $("cf-e").focus(); return; }
+  if (!m) { err.textContent = "Write a message first"; $("cf-m").setAttribute("aria-invalid", "true"); $("cf-m").focus(); return; }
+  err.textContent = "";
+  $("cdone-t").textContent = `Thanks${n ? ", " + n : ""}. Messages aren’t sent in this demo, so nothing has left this page yet.`;
+  cform.hidden = true; $("cdone").hidden = false; $("cf-again").focus();
+});
+$("cf-again").addEventListener("click", () => { cform.reset(); $("cdone").hidden = true; cform.hidden = false; $("cf-n").focus(); });
+
+/* Smooth scrolling */
+addEventListener("DOMContentLoaded", () => {
+  if (reduce || !window.Lenis) return;
+  try {
+    lenis = new window.Lenis({ lerp: 0.11, smoothWheel: true, prevent: (n) => !!(n.closest && n.closest("[data-lenis-prevent]")) });
+    const raf = (t) => { lenis.raf(t); requestAnimationFrame(raf); };
+    requestAnimationFrame(raf);
+  } catch (e) { lenis = null; }
+});
+onScroll();
+}
+</script>
+</body>
+</html>
